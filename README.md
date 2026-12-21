@@ -12,7 +12,7 @@ sends quotes and reserves the stock once the customer confirms.
 | Gemini agent and tools                                                  | `src/server/agent/`                                                 | done: transcription, tool loop, per-conversation processing |
 | Back-office (login, overview, conversations, quotes, orders, catalogue) | `src/app/(backoffice)/`, `src/app/login/`, `src/server/backoffice/` | done                                                        |
 | Live model evaluation                                                   | `scripts/eval.mts`                                                  | done: gemini-2.5-flash 27/27                                |
-| Docker (dev and production)                                             | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`       | written, not built here (see Delivery)                      |
+| Docker (dev and production)                                             | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`       | built and running in production                             |
 | Terraform (Google Cloud)                                                | `infra/main.tf`                                                     | `terraform validate` passes, never applied                  |
 | CI/CD (GitHub Actions)                                                  | `.github/workflows/ci.yml`                                          | checked with actionlint, not run on GitHub                  |
 | Live WhatsApp demo                                                      | Meta test number                                                    | done: text and voice note, quote 1 → quote 2 → order        |
@@ -110,14 +110,14 @@ order and cancellation texts are written by code, word for word as the brief sho
 
 ## Delivery: what was run, what is proposed
 
-| Deliverable  | File                       | Run here                                                                      | Proposed (not run)                                  |
-| ------------ | -------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------- |
-| App, tests   | `src/`, `npm test`         | yes: 78 tests, lint, typecheck, build; `npm run eval` 27/27 on Gemini         |                                                     |
-| WhatsApp     | Meta test number           | yes, live: the brief's journey in text and voice notes                        |                                                     |
-| CI/CD        | `.github/workflows/ci.yml` | `actionlint` passes                                                           | the workflow itself, on GitHub                      |
-| Docker image | `Dockerfile`               | no (Docker is not installed on this machine)                                  | `docker compose up --build`, and the CI `image` job |
-| Production   | `docker-compose.prod.yml`  | no                                                                            | the deploy below                                    |
-| Google Cloud | `infra/main.tf`            | `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` | `terraform plan` / `apply`                          |
+| Deliverable  | File                       | Run here                                                                      | Proposed (not run)                                                 |
+| ------------ | -------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| App, tests   | `src/`, `npm test`         | yes: 78 tests, lint, typecheck, build; `npm run eval` 27/27 on Gemini         |                                                                    |
+| WhatsApp     | Meta test number           | yes, live: the brief's journey in text and voice notes                        |                                                                    |
+| CI/CD        | `.github/workflows/ci.yml` | `actionlint` passes                                                           | the workflow itself, on GitHub                                     |
+| Docker image | `Dockerfile`               | yes: built on the server, and by the CI `image` job                           |                                                                    |
+| Production   | `docker-compose.prod.yml`  | yes: https://piolet.asrar.software, deployed with the commands below          | automatic deploy from CI (needs `DEPLOY_HOST` and the SSH secrets) |
+| Google Cloud | `infra/main.tf`            | `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` | `terraform plan` / `apply`                                         |
 
 **CI/CD** (`.github/workflows/ci.yml`). Triggers: pull requests, pushes on `main`, manual runs.
 
@@ -133,7 +133,7 @@ order and cancellation texts are written by code, word for word as the brief sho
 
 Any red step stops everything after it. Pull requests stop after `image`. Deploys never overlap.
 
-**Production (proposed).** On a server with Traefik and the shared PostgreSQL (`proxy` and `data` networks):
+**Production (run).** Live at https://piolet.asrar.software. On a server with Traefik and the shared PostgreSQL (`proxy` and `data` networks):
 
 ```bash
 git clone git@github.com:yaserrar/piolet-assistant.git /root/piolet-assistant && cd /root/piolet-assistant
