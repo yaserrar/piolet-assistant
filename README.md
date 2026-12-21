@@ -1,5 +1,20 @@
 # Piolet assistant
 
+WhatsApp ordering assistant for PIOLET (building materials). A site manager sends a text or a voice note on
+WhatsApp; the assistant understands it (Gemini), looks up the catalogue, computes quantities, checks stock,
+sends quotes and reserves the stock once the customer confirms.
+
+| Piece                    | Where                  | Status                        |
+| ------------------------ | ---------------------- | ----------------------------- |
+| Business rules           | `src/server/domain/`   | to do                         |
+| WhatsApp Cloud API       | `src/server/whatsapp/` | to do                         |
+| Gemini agent and tools   | `src/server/agent/`    | to do                         |
+| Terraform (Google Cloud) | `infra/main.tf`        | to do (proposed, not applied) |
+| CI/CD                    | `.github/workflows/`   | generated, to adapt           |
+
+Configuration lives in `.env` only (template: `.env.example`): the WhatsApp number, its token and the Gemini
+key are changed there, without touching the code.
+
 One Next.js 16 app is the whole product: Route Handlers under `src/app/api` are the backend, business logic
 lives in server-only services, and the React UI calls the API through a typed client.
 TypeScript (strict), Tailwind CSS v4, Prisma 7 + PostgreSQL. Created with forge.
@@ -11,7 +26,6 @@ docker compose up -d db  # PostgreSQL on localhost:5432 (or point DATABASE_URL i
 npm run db:deploy        # create the database if needed, apply prisma/migrations
 npm run dev              # http://localhost:3000
 ```
-
 
 `.env` holds your local values (git-ignored); `.env.example` is the template to commit. Every variable the server reads is validated at startup in `src/server/config/env.ts`.
 
