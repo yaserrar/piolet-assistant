@@ -18,7 +18,8 @@
     "db:reset": "prisma migrate reset --force && npm run db:seed",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "chat": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/chat.mts"
   },
   "dependencies": {
     "@google/genai": "3.12.0",

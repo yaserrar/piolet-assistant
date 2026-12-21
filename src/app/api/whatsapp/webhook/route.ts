@@ -1,4 +1,5 @@
-import type { NextRequest } from 'next/server';
+import { after, type NextRequest } from 'next/server';
+import { processConversation } from '~/server/agent/process';
 import { env, requireEnv } from '~/server/config/env';
 import { logger } from '~/server/config/logger';
 import { recordInbound } from '~/server/whatsapp/inbound';
@@ -26,8 +27,8 @@ export function GET(req: NextRequest) {
 }
 
 /**
- * Incoming messages and delivery statuses. Checked (signature), stored once per wamid, then answered with 200
- * straight away: Meta retries when the answer is slow or not 2xx.
+ * Incoming messages and delivery statuses. Checked (signature), stored once per wamid, acknowledged with 200
+ * straight away (Meta retries when the answer is slow or not 2xx), then answered by the assistant in the background.
  */
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
@@ -44,6 +45,7 @@ export async function POST(req: NextRequest) {
   }
 
   const ourNumber = requireEnv('WHATSAPP_PHONE_NUMBER_ID');
+  const toProcess = new Set<string>();
   for (const message of extractMessages(parsed.data)) {
     if (message.phoneNumberId !== ourNumber) continue; // another number on the same Meta app
     const stored = await recordInbound(message);
@@ -55,8 +57,12 @@ export async function POST(req: NextRequest) {
       { wamid: message.wamid, from: message.from, type: message.type, conversationId: stored.conversation.id },
       'message received',
     );
-    // Phase 4/5: hand the message to the assistant here (in the background) and reply on WhatsApp.
+    toProcess.add(stored.conversation.id);
   }
+
+  // Answer after the 200 is sent (Meta wants a fast acknowledgement). Best effort: if the server stops midway,
+  // the messages stay RECEIVED and are answered with the customer's next message.
+  for (const conversationId of toProcess) after(() => processConversation(conversationId));
 
   return new Response('OK', { status: 200 });
 }
