@@ -1,0 +1,47 @@
+# Production on the shared server (Traefik for HTTPS, shared Postgres on the "data" network), as the other apps:
+#   git pull --ff-only && docker compose -f docker-compose.prod.yml up -d --build
+# First time only, load the catalogue: docker compose -f docker-compose.prod.yml run --rm seed
+# .env on the server holds DATABASE_URL (role piolet_assistant on the shared Postgres), the WhatsApp and Gemini
+# values, the back-office login, APP_URL and APP_HOST. It is never committed.
+services:
+  migrate:
+    build:
+      context: .
+      args:
+        APP_URL: ${APP_URL}
+    image: piolet-assistant
+    command: ['node', 'node_modules/prisma/build/index.js', 'migrate', 'deploy']
+    env_file: .env
+    networks: [data]
+
+  seed:
+    image: piolet-assistant
+    profiles: [seed] # only with "run --rm seed"
+    command: ['npm', 'run', 'db:seed']
+    env_file: .env
+    networks: [data]
+
+  web:
+    image: piolet-assistant
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      LOG_LEVEL: info
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [proxy, data]
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.piolet-assistant.rule=Host(`${APP_HOST}`)
+      - traefik.http.routers.piolet-assistant.entrypoints=websecure
+      - traefik.http.routers.piolet-assistant.tls.certresolver=letsencryptresolver
+      - traefik.http.routers.piolet-assistant.middlewares=secure-headers@docker
+      - traefik.http.services.piolet-assistant.loadbalancer.server.port=3000
+
+networks:
+  proxy:
+    external: true
+  data:
+    external: true

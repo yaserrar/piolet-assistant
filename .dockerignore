@@ -13,3 +13,5 @@ coverage
 .DS_Store
 docker-compose.yml
 Dockerfile
+.github
+infra

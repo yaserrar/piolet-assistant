@@ -1,13 +1,35 @@
+# CI/CD for PIOLET's WhatsApp ordering assistant.
+#
+#   pull request ──▶ check ──▶ image
+#   push on main ──▶ check ──▶ image ──▶ deploy (only once the server is configured, see below)
+#
+# check: types, lint, formatting, migrations against a real PostgreSQL (and in sync with the schema), the test
+#        suite (it needs PostgreSQL: stock reservation and quote confirmation run in transactions), production build.
+#        The live Gemini evaluation (npm run eval) is not run here: it calls a paid API and is run by hand.
+# image: the Docker image builds (the same Dockerfile the server uses). Nothing is pushed.
+# deploy: over SSH on the server: git pull, docker compose up --build (migrations run before the new container
+#        starts), then the public health check must answer. Runs only when the repository variable DEPLOY_HOST is
+#        set, with the secrets DEPLOY_SSH_KEY and DEPLOY_KNOWN_HOSTS, and APP_URL as a variable.
+# Any failing step stops the pipeline: a red check never reaches the image job, a red image never deploys.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       postgres:
         image: postgres:16
@@ -25,6 +47,7 @@ jobs:
     env:
       APP_URL: http://localhost:3000
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/piolet_assistant_test
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/piolet_assistant_test
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,5 +60,56 @@ jobs:
       - run: npm run format:check
       - name: Migrations apply and match the schema
         run: npm run db:deploy && npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
-      - run: npm run test
+      - run: npm test
       - run: npm run build
+
+  image:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the production image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: piolet-assistant:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: image
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.DEPLOY_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Deploy on the server
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          HOST: ${{ vars.DEPLOY_HOST }}
+          USER: ${{ vars.DEPLOY_USER || 'deploy' }}
+          APP_DIR: ${{ vars.DEPLOY_PATH || '/srv/piolet-assistant' }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # The tested commit exactly: fast-forward main to it (never a merge or a reset on the server)
+          # shellcheck disable=SC2029
+          ssh "$USER@$HOST" "cd '$APP_DIR' && git fetch --quiet origin main && git merge --ff-only --quiet ${{ github.sha }} && docker compose -f docker-compose.prod.yml up -d --build"
+      - name: Health check
+        run: |
+          for _ in $(seq 1 20); do
+            curl --fail --silent --max-time 5 "${{ vars.APP_URL }}/api/health" && exit 0
+            sleep 3
+          done
+          echo "The app did not answer ${{ vars.APP_URL }}/api/health" >&2
+          exit 1

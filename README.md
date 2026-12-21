@@ -12,8 +12,10 @@ sends quotes and reserves the stock once the customer confirms.
 | Gemini agent and tools                                                  | `src/server/agent/`                                                 | done: transcription, tool loop, per-conversation processing |
 | Back-office (login, overview, conversations, quotes, orders, catalogue) | `src/app/(backoffice)/`, `src/app/login/`, `src/server/backoffice/` | done                                                        |
 | Live model evaluation                                                   | `scripts/eval.mts`                                                  | done: gemini-2.5-flash 27/27                                |
-| Terraform (Google Cloud)                                                | `infra/main.tf`                                                     | to do (proposed, not applied)                               |
-| CI/CD                                                                   | `.github/workflows/`                                                | generated, to adapt                                         |
+| Docker (dev and production)                                             | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`       | written, not built here (see Delivery)                      |
+| Terraform (Google Cloud)                                                | `infra/main.tf`                                                     | `terraform validate` passes, never applied                  |
+| CI/CD (GitHub Actions)                                                  | `.github/workflows/ci.yml`                                          | checked with actionlint, not run on GitHub                  |
+| Live WhatsApp demo                                                      | Meta test number                                                    | done: text and voice note, quote 1 → quote 2 → order        |
 
 ## Back-office
 
@@ -83,42 +85,72 @@ npm run dev              # http://localhost:3000
 ## Structure
 
 ```
-prisma/                  schema.prisma · migrations/
+prisma/                  schema.prisma · migrations/ · seed.ts and catalogue.ts (the brief's catalogue)
+scripts/                 chat.mts (terminal conversation) · eval.mts (live Gemini evaluation)
 src/
-├── app/                 pages, layouts, SEO files (robots, sitemap, Open Graph image)
-│   └── api/             route handlers: thin (parse → one service call → JSON)
-├── server/              server-only code (every file imports 'server-only')
-│   ├── config/          env.ts (validated env), logger.ts (pino), prisma.ts
-│   └── http/            route() wrapper, HttpError helpers
-├── types/               DTOs the API returns
-├── services/api/        the browser's API calls (client.ts is the only fetch)
-├── hooks/               data hooks
-├── components/          ui/ (shadcn/ui), layout/, icon.tsx (every iconsax icon)
-├── lib/                 utils (cn)
-└── constants/           site name and description
+├── app/
+│   ├── api/whatsapp/    the webhook (Meta verification, signed messages)
+│   ├── (backoffice)/    overview, conversations, quotes, orders, catalogue (Server Components + Actions)
+│   └── login/           login page and session actions
+├── proxy.ts             session check on every back-office page
+├── server/              server-only code
+│   ├── domain/          business rules: catalogue search, quantities, quotes, confirmation, messages
+│   ├── agent/           Gemini: system prompt, tools, tool loop, voice-note transcription, per-conversation queue
+│   ├── whatsapp/        signature, payload parsing, inbound storage, Graph API client
+│   ├── backoffice/      read queries and catalogue management for the back-office
+│   └── config/          env.ts (validated env), logger.ts (pino), prisma.ts
+├── components/          backoffice/ (design pieces), layout/, ui/ (shadcn/ui), icon.tsx
+├── lib/                 session signing, formatting, utils
+└── test/                test database helpers
 ```
 
-Data flow, never skipping a layer: component → hook → `services/api/*` → `client.ts` → `/api/*` route → service → Prisma.
+The model never decides alone what is sold: it calls tools that run the business rules in `src/server/domain/`
+(prices in cents, areas in hundredths of m², stock reserved in a transaction), and the customer-facing quote,
+order and cancellation texts are written by code, word for word as the brief shows them.
 
-## Conventions
+## Delivery: what was run, what is proposed
 
-- Route handlers go through `route()` (`src/server/http/route.ts`): Zod parses params, query and body; errors become `{ message, code, details?, issues? }` with the right status.
-- Services hold the business rules and every Prisma call and return DTOs through presenters, never raw rows.
-- Client code never imports `src/server/*` (`server-only` makes that a build error).
-- Colors come from the tokens in `src/app/globals.css` (`bg-background`, `text-muted-foreground`, `bg-brand`, …): no hex values in components, and every screen works in light and dark.
-- Icons: `iconsax-react` through the wrapper in `src/components/icon.tsx`: `<Icon as={Add} className="size-4" />` with `import { Add } from 'iconsax-react'`. It defaults to the Bulk variant, `currentColor` and 24 px (React 19 ignores iconsax's own `defaultProps`, so a bare `<Add />` renders blank); any prop overrides them. Never render an iconsax icon directly, never lucide.
-  `npx shadcn@latest add <component>` writes lucide imports (shadcn has no iconsax option, so `components.json` keeps `lucide`): swap them for iconsax Bulk icons through `<Icon as={…} />` (`grep -rn lucide src`), then `npm uninstall lucide-react`.
-- Dates: never `<input type="date">` or `type="time"`; use a Popover + Calendar date picker.
-- Dialogs fit at 1280, 768 and 375 px (height capped, content scrolls inside).
+| Deliverable  | File                       | Run here                                                                      | Proposed (not run)                                  |
+| ------------ | -------------------------- | ----------------------------------------------------------------------------- | --------------------------------------------------- |
+| App, tests   | `src/`, `npm test`         | yes: 78 tests, lint, typecheck, build; `npm run eval` 27/27 on Gemini         |                                                     |
+| WhatsApp     | Meta test number           | yes, live: the brief's journey in text and voice notes                        |                                                     |
+| CI/CD        | `.github/workflows/ci.yml` | `actionlint` passes                                                           | the workflow itself, on GitHub                      |
+| Docker image | `Dockerfile`               | no (Docker is not installed on this machine)                                  | `docker compose up --build`, and the CI `image` job |
+| Production   | `docker-compose.prod.yml`  | no                                                                            | the deploy below                                    |
+| Google Cloud | `infra/main.tf`            | `terraform fmt -check`, `terraform init -backend=false`, `terraform validate` | `terraform plan` / `apply`                          |
 
-## Docker
+**CI/CD** (`.github/workflows/ci.yml`). Triggers: pull requests, pushes on `main`, manual runs.
+
+1. `check`: `npm ci`, typecheck, lint, format check, migrations applied to a PostgreSQL service container and
+   compared with the schema (`prisma migrate diff --exit-code`), the tests, production build. The live Gemini
+   evaluation is not part of CI: it calls a paid API and its results vary; it is run by hand before changing the
+   model or the prompt.
+2. `image` (needs `check`): builds the production image with the repository's Dockerfile; nothing is pushed.
+3. `deploy` (needs `image`, `main` only, and only once the `DEPLOY_HOST` variable is set): over SSH, fast-forwards
+   the server to the tested commit and runs `docker compose -f docker-compose.prod.yml up -d --build`
+   (migrations run in their own container before the new web container starts), then calls `/api/health` until
+   it answers.
+
+Any red step stops everything after it. Pull requests stop after `image`. Deploys never overlap.
+
+**Production (proposed).** On a server with Traefik and the shared PostgreSQL (`proxy` and `data` networks):
 
 ```bash
-docker compose up --build        # migrate, then the app on http://localhost:3000
+git clone <repo> /srv/piolet-assistant && cd /srv/piolet-assistant
+cp .env.example .env            # production values, APP_HOST and APP_URL included
+docker compose -f docker-compose.prod.yml up -d --build
+docker compose -f docker-compose.prod.yml run --rm seed     # first time: load the catalogue
 ```
 
-One image serves the web container and the one-off `migrate` container (`prisma migrate deploy`). Compose reads `.env` for the secrets (`${...}` in `docker-compose.yml`); on a server, put the production values there.
+Then set `https://<APP_HOST>/api/whatsapp/webhook` as the webhook in Meta.
 
-## CI
+**Google Cloud (proposed, `infra/main.tf`).** Parameters: `project_id`, `region` (default `europe-west9`),
+`image`. Declared: the Cloud Run service, its runtime service account (`piolet-assistant-run`) and the link
+between them (`template.service_account`), one Secret Manager secret per sensitive variable with read access
+granted to that account only, Artifact Registry for the image, public invoker access (Meta must reach the
+webhook). Described in comments: Cloud SQL with a private IP, the migration job, the CI identity through Workload
+Identity Federation, the domain mapping and monitoring. Cloud Run is pinned to one always-on instance: the
+per-conversation queue is in memory, and the answer is computed after the webhook's 200.
 
-`.github/workflows/ci.yml` runs on pushes to `main` and on pull requests: install, typecheck, lint, format check, migrations (applied to a fresh database, then compared with the schema), tests and the production build.
+TypeScript (strict), Next.js 16, Prisma 7 + PostgreSQL, Gemini (`@google/genai`), zod, pino, vitest. Created with
+forge.
