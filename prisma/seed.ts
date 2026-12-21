@@ -3,35 +3,9 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { config } from 'dotenv';
 import { PrismaClient } from '../src/generated/prisma/client';
+import { initialCatalogue } from './catalogue';
 
 config({ quiet: true });
-
-const catalogue = [
-  {
-    ref: 'STD',
-    name: 'Plaque standard',
-    areaM2: '3',
-    priceCents: 920,
-    stock: 40,
-    keywords: ['standard', 'plaque standard', 'plaque de plâtre', 'BA13'],
-  },
-  {
-    ref: 'HYD',
-    name: 'Plaque hydrofuge grand format',
-    areaM2: '3',
-    priceCents: 1480,
-    stock: 12,
-    keywords: ['hydrofuge', 'grand format', 'plaque verte', 'salle de bain', 'pièce humide'],
-  },
-  {
-    ref: 'MINI',
-    name: 'Plaque hydrofuge compacte',
-    areaM2: '1.5',
-    priceCents: 890,
-    stock: 20,
-    keywords: ['hydrofuge', 'compacte', 'petit format', 'mini'],
-  },
-];
 
 const url = process.env['DATABASE_URL'];
 if (!url) throw new Error('DATABASE_URL is not set: add it to .env (see .env.example)');
@@ -39,7 +13,7 @@ if (!url) throw new Error('DATABASE_URL is not set: add it to .env (see .env.exa
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url }) });
 
 async function main() {
-  for (const { stock, ...product } of catalogue) {
+  for (const { stock, ...product } of initialCatalogue) {
     await prisma.product.upsert({
       where: { ref: product.ref },
       create: { ...product, stock },

@@ -4,14 +4,14 @@ WhatsApp ordering assistant for PIOLET (building materials). A site manager send
 WhatsApp; the assistant understands it (Gemini), looks up the catalogue, computes quantities, checks stock,
 sends quotes and reserves the stock once the customer confirms.
 
-| Piece                    | Where                  | Status                        |
-| ------------------------ | ---------------------- | ----------------------------- |
-| Database schema and seed | `prisma/`              | done                          |
-| Business rules           | `src/server/domain/`   | to do                         |
-| WhatsApp Cloud API       | `src/server/whatsapp/` | to do                         |
-| Gemini agent and tools   | `src/server/agent/`    | to do                         |
-| Terraform (Google Cloud) | `infra/main.tf`        | to do (proposed, not applied) |
-| CI/CD                    | `.github/workflows/`   | generated, to adapt           |
+| Piece                                  | Where                                                   | Status                                      |
+| -------------------------------------- | ------------------------------------------------------- | ------------------------------------------- |
+| Database schema and seed               | `prisma/`                                               | done                                        |
+| Business rules (quotes, stock, orders) | `src/server/domain/`                                    | done, tested                                |
+| WhatsApp webhook                       | `src/app/api/whatsapp/webhook/`, `src/server/whatsapp/` | receives and stores messages; replies to do |
+| Gemini agent and tools                 | `src/server/agent/`                                     | to do                                       |
+| Terraform (Google Cloud)               | `infra/main.tf`                                         | to do (proposed, not applied)               |
+| CI/CD                                  | `.github/workflows/`                                    | generated, to adapt                         |
 
 Configuration lives in `.env` only (template: `.env.example`): the WhatsApp number, its token and the Gemini
 key are changed there, without touching the code.
@@ -38,7 +38,7 @@ npm run dev              # http://localhost:3000
 - `npm run typecheck`: route types (`next typegen`), then `tsc --noEmit`
 - `npm run lint`: ESLint (`eslint-config-next`: core web vitals + TypeScript)
 - `npm run format` / `npm run format:check`: Prettier, with Tailwind class sorting
-- `npm run test`: Vitest (unit tests)
+- `npm run test`: Vitest. Database tests run on a separate `piolet_assistant_test` database (migrated automatically, emptied before each test; override with `TEST_DATABASE_URL`)
 - `npm run db:migrate -- --name <change>`: after a change to `prisma/schema.prisma`, create and apply a migration (read the SQL before committing it)
 - `npm run db:deploy`: apply pending migrations (production, CI)
 - `npm run db:seed`: load the catalogue from the brief (STD, HYD, MINI). Safe to re-run: it updates names, areas and prices, never the stock
