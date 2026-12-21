@@ -37,13 +37,16 @@ const tools = {
   search_catalogue: {
     description:
       'Cherche dans le catalogue PIOLET les produits qui correspondent à ce que le client a écrit (ex. "plaques ' +
-      'hydrofuges"). Renvoie tous les candidats avec surface par pièce, prix et stock. Plusieurs résultats = ' +
-      'demande ambiguë : demande au client lequel. Avec une requête vide, renvoie tout le catalogue.',
+      'hydrofuges compactes"), avec surface par pièce, prix et stock. bestMatch = la référence que les mots du ' +
+      'client désignent clairement : utilise-la. bestMatch null avec plusieurs produits = demande ambiguë : ' +
+      'demande au client lequel. Avec une requête vide, renvoie tout le catalogue.',
     input: z.object({ query: z.string().describe('Les mots du client qui désignent le produit, ou "" pour tout') }),
     run: async ({ query }: { query: string }) => {
-      const products = query.trim() ? await searchProducts(query) : await listProducts();
+      if (!query.trim()) return { products: (await listProducts()).map(productView), bestMatch: null };
+      const { products, bestMatch } = await searchProducts(query);
       return {
         products: products.map(productView),
+        bestMatch,
         ...(products.length === 0 && { catalogue: (await listProducts()).map(productView) }),
       };
     },

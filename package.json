@@ -19,7 +19,8 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "postinstall": "prisma generate",
-    "chat": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/chat.mts"
+    "chat": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/chat.mts",
+    "eval": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/eval.mts"
   },
   "dependencies": {
     "@google/genai": "3.12.0",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { initialCatalogue } from '../../../prisma/catalogue';
-import { matchProducts } from './catalogue';
+import { bestMatch, matchProducts } from './catalogue';
 import { DomainError } from './errors';
 import { orderConfirmedMessage, quoteCancelledMessage, quoteMessage } from './messages';
 import { formatEuros } from './money';
@@ -179,5 +179,20 @@ describe('order and cancellation messages', () => {
 
   it('names the cancelled quote', () => {
     expect(quoteCancelledMessage(quote({ number: 3 }))).toContain('Le devis 3 est annulé');
+  });
+});
+
+describe('bestMatch', () => {
+  const best = (query: string) => bestMatch(initialCatalogue, query)?.ref ?? null;
+
+  it('names the product the words clearly point to', () => {
+    expect(best('12 m² de plaques hydrofuges compactes')).toBe('MINI');
+    expect(best('cinq plaques hydrofuges grand format')).toBe('HYD');
+    expect(best('plaques standard')).toBe('STD');
+  });
+
+  it('stays null on a tie, so the agent asks', () => {
+    expect(best('des plaques hydrofuges')).toBeNull();
+    expect(best('du ciment')).toBeNull();
   });
 });

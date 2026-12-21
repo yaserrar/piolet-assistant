@@ -32,6 +32,20 @@ type Matchable = Pick<Product, 'ref' | 'name' | 'keywords'>;
  * It never picks one for them: "hydrofuge" returns both HYD and MINI, and the agent asks which one.
  */
 export function matchProducts<P extends Matchable>(products: P[], query: string): P[] {
+  return scoreProducts(products, query).map((s) => s.product);
+}
+
+/**
+ * The product the customer's words clearly point to: set only when one product outranks every other
+ * ("hydrofuges compactes" → MINI). A tie ("hydrofuges": HYD and MINI) gives null, so the agent asks.
+ */
+export function bestMatch<P extends Matchable>(products: P[], query: string): P | null {
+  const [first, second] = scoreProducts(products, query);
+  if (!first) return null;
+  return !second || first.score > second.score ? first.product : null;
+}
+
+function scoreProducts<P extends Matchable>(products: P[], query: string): { product: P; score: number }[] {
   const queryWords = words(query).filter((w) => !NOISE.has(w));
   const normalizedQuery = ` ${words(query).join(' ')} `;
   if (queryWords.length === 0) return [];
@@ -48,10 +62,7 @@ export function matchProducts<P extends Matchable>(products: P[], query: string)
     return { product, score };
   });
 
-  return scored
-    .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .map((s) => s.product);
+  return scored.filter((s) => s.score > 0).sort((a, b) => b.score - a.score);
 }
 
 export async function listProducts(): Promise<ProductDto[]> {
@@ -59,9 +70,12 @@ export async function listProducts(): Promise<ProductDto[]> {
   return products.map(toProductDto);
 }
 
-export async function searchProducts(query: string): Promise<ProductDto[]> {
+export async function searchProducts(query: string): Promise<{ products: ProductDto[]; bestMatch: string | null }> {
   const products = await prisma.product.findMany({ where: { active: true } });
-  return matchProducts(products, query).map(toProductDto);
+  return {
+    products: matchProducts(products, query).map(toProductDto),
+    bestMatch: bestMatch(products, query)?.ref ?? null,
+  };
 }
 
 export async function getProduct(ref: string): Promise<ProductDto> {
