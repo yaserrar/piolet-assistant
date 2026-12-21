@@ -1,44 +1,61 @@
-# Production on the shared server (Traefik for HTTPS, shared Postgres on the "data" network), as the other apps:
+# PIOLET ordering assistant: https://piolet.asrar.software
+# Needs the shared infrastructure from ../devops (Traefik, Postgres and the `proxy` + `data` networks).
+# Configured by .env next to this file (production values, never committed: see .env.example).
+#
 #   git pull --ff-only && docker compose -f docker-compose.prod.yml up -d --build
-# First time only, load the catalogue: docker compose -f docker-compose.prod.yml run --rm seed
-# .env on the server holds DATABASE_URL (role piolet_assistant on the shared Postgres), the WhatsApp and Gemini
-# values, the back-office login, APP_URL and APP_HOST. It is never committed.
+#
+# Containers (one image, built once by `web`):
+#   migrate   applies Prisma migrations, then exits; `web` waits for it
+#   web       the Next.js app (webhook + back-office), behind Traefik
+#   seed      one-off, first deploy only: docker compose -f docker-compose.prod.yml run --rm seed
+
+name: piolet-assistant
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '10m', max-file: '3' }
+
+x-app: &app
+  image: piolet-assistant:latest
+  pull_policy: never
+  env_file: .env
+  logging: *logging
+  networks: [data]
+
 services:
-  migrate:
+  web:
+    <<: *app
     build:
       context: .
+      dockerfile: Dockerfile
       args:
-        APP_URL: ${APP_URL}
-    image: piolet-assistant
-    command: ['node', 'node_modules/prisma/build/index.js', 'migrate', 'deploy']
-    env_file: .env
-    networks: [data]
-
-  seed:
-    image: piolet-assistant
-    profiles: [seed] # only with "run --rm seed"
-    command: ['npm', 'run', 'db:seed']
-    env_file: .env
-    networks: [data]
-
-  web:
-    image: piolet-assistant
+        APP_URL: https://piolet.asrar.software
+    pull_policy: build
+    container_name: piolet-assistant-web
     restart: unless-stopped
-    env_file: .env
     environment:
       LOG_LEVEL: info
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
     networks: [proxy, data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.piolet-assistant.rule=Host(`${APP_HOST}`)
-      - traefik.http.routers.piolet-assistant.entrypoints=websecure
-      - traefik.http.routers.piolet-assistant.tls.certresolver=letsencryptresolver
-      - traefik.http.routers.piolet-assistant.middlewares=secure-headers@docker
-      - traefik.http.services.piolet-assistant.loadbalancer.server.port=3000
+      - traefik.http.routers.piolet.rule=Host(`piolet.asrar.software`)
+      - traefik.http.routers.piolet.entrypoints=websecure
+      - traefik.http.routers.piolet.tls.certresolver=letsencryptresolver
+      - traefik.http.routers.piolet.middlewares=secure-headers@docker
+      - traefik.http.services.piolet.loadbalancer.server.port=3000
+
+  migrate:
+    <<: *app
+    container_name: piolet-assistant-migrate
+    command: ['node', 'node_modules/prisma/build/index.js', 'migrate', 'deploy']
+
+  seed:
+    <<: *app
+    profiles: [seed] # only with "run --rm seed"
+    command: ['npm', 'run', 'db:seed']
 
 networks:
   proxy:

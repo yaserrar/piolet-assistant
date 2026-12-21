@@ -136,13 +136,13 @@ Any red step stops everything after it. Pull requests stop after `image`. Deploy
 **Production (proposed).** On a server with Traefik and the shared PostgreSQL (`proxy` and `data` networks):
 
 ```bash
-git clone <repo> /srv/piolet-assistant && cd /srv/piolet-assistant
-cp .env.example .env            # production values, APP_HOST and APP_URL included
+git clone git@github.com:yaserrar/piolet-assistant.git /root/piolet-assistant && cd /root/piolet-assistant
+cp .env.example .env            # production values (APP_URL = the public https URL)
 docker compose -f docker-compose.prod.yml up -d --build
 docker compose -f docker-compose.prod.yml run --rm seed     # first time: load the catalogue
 ```
 
-Then set `https://<APP_HOST>/api/whatsapp/webhook` as the webhook in Meta.
+Then set `https://piolet.asrar.software/api/whatsapp/webhook` as the webhook in Meta.
 
 **Google Cloud (proposed, `infra/main.tf`).** Parameters: `project_id`, `region` (default `europe-west9`),
 `image`. Declared: the Cloud Run service, its runtime service account (`piolet-assistant-run`) and the link
