@@ -5,6 +5,7 @@ import { logger } from '~/server/config/logger';
 import { prisma } from '~/server/config/prisma';
 import { downloadMedia, markReadAndTyping, sendText } from '~/server/whatsapp/client';
 import { FALLBACK_REPLY, runAgent, type Generate } from './agent';
+import { listProducts } from '~/server/domain/catalogue';
 import { transcribe } from './gemini';
 
 const log = logger.child({ module: 'process' });
@@ -24,7 +25,10 @@ export type Channel = {
 export const whatsappChannel: Channel = {
   send: sendText,
   beforeTurn: markReadAndTyping,
-  readVoiceNote: async (mediaId) => transcribe(await downloadMedia(mediaId)),
+  readVoiceNote: async (mediaId) => {
+    const [audio, products] = await Promise.all([downloadMedia(mediaId), listProducts()]);
+    return transcribe(audio, products);
+  },
 };
 
 // One conversation is processed by one worker at a time (this process runs as a single instance; with several

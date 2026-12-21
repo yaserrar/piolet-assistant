@@ -219,6 +219,15 @@ export async function confirmQuote(conversationId: string, number?: number): Pro
       throw new DomainError('NO_ACTIVE_QUOTE', `Le devis ${quote.number} n’est plus en cours.`);
     }
 
+    // A product archived since the quote was made is no longer sold: the customer needs a new quote
+    const archived = quote.lines.filter((line) => !line.product.active).map((line) => line.product.ref);
+    if (archived.length > 0) {
+      throw new DomainError('UNKNOWN_PRODUCT', `Produit plus disponible : ${archived.join(', ')}.`, {
+        unknown: archived,
+        number: quote.number,
+      });
+    }
+
     for (const line of quote.lines) {
       const taken = await tx.product.updateMany({
         where: { id: line.productId, stock: { gte: line.quantity } },

@@ -24,7 +24,10 @@ sends quotes and reserves the stock once the customer confirms.
 - **Conversations**: one WhatsApp thread per customer, voice notes with their transcript, quotes shown as slips
   (replaced ones struck through), orders
 - **Devis**, **Commandes**: every quote with its state, every order with the boards it reserved
-- **Catalogue et stock**: staff correct prices and stock; the assistant reads them on its next message
+- **Catalogue et stock**: staff add products, edit them (everything but the reference, which quotes already
+  show) and correct prices and stock; the assistant reads the catalogue on its next message, keywords included.
+  Products are archived, never deleted: an archived product leaves the assistant's catalogue, a quote containing
+  it can no longer be validated, and past quotes and orders stay intact
 
 Login: `BACKOFFICE_USER` / `BACKOFFICE_PASSWORD` in `.env`, session in an httpOnly cookie signed with
 `BACKOFFICE_SESSION_SECRET` (12 h), checked in `src/proxy.ts` on every page. The WhatsApp webhook and

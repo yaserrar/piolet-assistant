@@ -27,7 +27,7 @@ export async function getOverview(now = new Date()) {
       prisma.quote.aggregate({ where: { status: 'ACTIVE' }, _count: true, _sum: { totalCents: true } }),
       prisma.conversation.count({ where: { messages: { some: { createdAt: { gte: week } } } } }),
       prisma.message.count({ where: { type: 'AUDIO', createdAt: { gte: week } } }),
-      getStock(month),
+      getStock(month).then((rows) => rows.filter((p) => p.active)),
       getActivity(10),
     ]);
 

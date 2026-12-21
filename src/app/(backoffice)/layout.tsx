@@ -1,5 +1,8 @@
 import { Logo } from '~/components/backoffice/logo';
 import { Nav } from '~/components/backoffice/nav';
+import { LogoutCurve } from 'iconsax-react';
+import { Icon } from '~/components/icon';
+import { ThemeSwitch } from '~/components/layout/theme-switch';
 import { ThemeToggle } from '~/components/layout/theme-toggle';
 import { env } from '~/server/config/env';
 import { prisma } from '~/server/config/prisma';
@@ -23,22 +26,24 @@ export default async function BackofficeLayout({ children }: LayoutProps<'/'>) {
         <div className="mt-8">
           <Nav counts={{ conversations, quotes }} />
         </div>
-        <div className="mt-auto flex flex-col gap-3 border-t pt-4">
-          <div className="flex flex-col gap-1 px-2.5">
-            <span className="text-xs text-subtle-foreground">Assistant WhatsApp</span>
+        <div className="mt-auto flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5">
+            <span className="text-[13px] text-foreground">Assistant WhatsApp</span>
             <span className="font-mono text-xs text-muted-foreground">{env.GEMINI_MODEL}</span>
           </div>
-          <div className="flex items-center justify-between px-1">
-            <form action={logout}>
-              <button
-                type="submit"
-                className="h-8 rounded-lg px-1.5 text-sm text-subtle-foreground transition-colors duration-150 ease-out-quint hover:bg-card hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
-              >
-                Se déconnecter
-              </button>
-            </form>
-            <ThemeToggle />
+          <div className="flex flex-col gap-2 px-1">
+            <span className="text-xs text-muted-foreground">Apparence</span>
+            <ThemeSwitch />
           </div>
+          <form action={logout} className="border-t pt-3">
+            <button
+              type="submit"
+              className="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-danger transition-colors duration-150 ease-out-quint hover:bg-danger-soft focus-visible:ring-3 focus-visible:ring-danger/30 focus-visible:outline-none"
+            >
+              <Icon as={LogoutCurve} variant="Linear" size={18} />
+              Se déconnecter
+            </button>
+          </form>
         </div>
       </aside>
 

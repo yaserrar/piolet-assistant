@@ -3,6 +3,8 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The dev badge would sit on the sidebar's logout button
+  devIndicators: { position: 'bottom-right' },
   // Node-only packages stay out of the server bundle
   serverExternalPackages: ['pino'],
   experimental: { optimizePackageImports: ['iconsax-react'] },
