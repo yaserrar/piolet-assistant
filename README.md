@@ -6,6 +6,7 @@ sends quotes and reserves the stock once the customer confirms.
 
 | Piece                    | Where                  | Status                        |
 | ------------------------ | ---------------------- | ----------------------------- |
+| Database schema and seed | `prisma/`              | done                          |
 | Business rules           | `src/server/domain/`   | to do                         |
 | WhatsApp Cloud API       | `src/server/whatsapp/` | to do                         |
 | Gemini agent and tools   | `src/server/agent/`    | to do                         |
@@ -24,6 +25,7 @@ TypeScript (strict), Tailwind CSS v4, Prisma 7 + PostgreSQL. Created with forge.
 ```bash
 docker compose up -d db  # PostgreSQL on localhost:5432 (or point DATABASE_URL in .env at yours)
 npm run db:deploy        # create the database if needed, apply prisma/migrations
+npm run db:seed          # load the catalogue (STD, HYD, MINI)
 npm run dev              # http://localhost:3000
 ```
 
@@ -39,6 +41,8 @@ npm run dev              # http://localhost:3000
 - `npm run test`: Vitest (unit tests)
 - `npm run db:migrate -- --name <change>`: after a change to `prisma/schema.prisma`, create and apply a migration (read the SQL before committing it)
 - `npm run db:deploy`: apply pending migrations (production, CI)
+- `npm run db:seed`: load the catalogue from the brief (STD, HYD, MINI). Safe to re-run: it updates names, areas and prices, never the stock
+- `npm run db:reset`: drop the database, re-apply the migrations and seed (dev only: it deletes every quote and order)
 - `npm run db:generate`: regenerate the client in `src/generated/prisma` (also runs after every install)
 - `npm run db:studio`: browse the data
 

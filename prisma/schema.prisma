@@ -9,4 +9,184 @@ datasource db {
   provider = "postgresql"
 }
 
-// Add your models here, then: npm run db:migrate -- --name init
+// ─── Catalogue ──────────────────────────────────────────────────────────────
+
+/// A product PIOLET sells. `stock` is the quantity still available: a confirmed order decrements it.
+model Product {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// Reference shown to customers and used by the agent (STD, HYD, MINI)
+  ref        String   @unique
+  name       String
+  /// Area covered by one piece, in m² (quantity for N m² = ceil(N / areaM2))
+  areaM2     Decimal  @map("area_m2") @db.Decimal(6, 2)
+  /// Unit price in euro cents (9,20 € = 920)
+  priceCents Int      @map("price_cents")
+  stock      Int
+  /// Words a customer may use for it ("standard", "hydrofuge", "grand format"…), to help catalogue search
+  keywords   String[] @default([])
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  quoteLines   QuoteLine[]
+  reservations Reservation[]
+
+  @@map("products")
+}
+
+// ─── WhatsApp thread ────────────────────────────────────────────────────────
+
+/// One WhatsApp thread with one customer: every exchange, from first message to confirmation, lives here.
+model Conversation {
+  id          String   @id @default(uuid()) @db.Uuid
+  /// Customer's WhatsApp ID (phone number in international format, digits only), as Meta sends it
+  waId        String   @unique @map("wa_id")
+  /// Name from the customer's WhatsApp profile, when Meta provides it
+  profileName String?  @map("profile_name")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  messages Message[]
+  quotes   Quote[]
+  orders   Order[]
+
+  @@map("conversations")
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageType {
+  TEXT
+  AUDIO
+  OTHER
+}
+
+enum MessageStatus {
+  /// Inbound: stored, not processed yet
+  RECEIVED
+  /// Inbound: the assistant has answered it
+  PROCESSED
+  /// Outbound: accepted by the WhatsApp API
+  SENT
+  /// Either direction: processing or sending failed (see `error`)
+  FAILED
+}
+
+model Message {
+  id             String           @id @default(uuid()) @db.Uuid
+  conversationId String           @map("conversation_id") @db.Uuid
+  /// WhatsApp message ID. Unique: Meta can deliver the same webhook several times, it is processed once.
+  wamid          String?          @unique
+  direction      MessageDirection
+  type           MessageType
+  /// Text as typed by the customer or sent by the assistant
+  text           String?
+  /// Inbound voice notes: WhatsApp media ID and the transcript Gemini produced
+  mediaId        String?          @map("media_id")
+  transcript     String?
+  status         MessageStatus
+  error          String?
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+// ─── Quotes and orders ──────────────────────────────────────────────────────
+
+enum QuoteStatus {
+  /// The current quote of the conversation (at most one per conversation, enforced in the service)
+  ACTIVE
+  /// Replaced by a newer quote ("Devis 2 • Remplace le devis 1")
+  SUPERSEDED
+  /// Validated by the customer: an order and its reservations exist
+  CONFIRMED
+  /// Cancelled by the customer
+  CANCELLED
+}
+
+model Quote {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @map("conversation_id") @db.Uuid
+  /// Number shown to the customer, counted per conversation: "Devis 1", "Devis 2"…
+  number         Int
+  status         QuoteStatus @default(ACTIVE)
+  totalCents     Int         @map("total_cents")
+  /// The quote this one replaces, if any
+  replacesId     String?     @unique @map("replaces_id") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  replaces     Quote?       @relation("QuoteReplacement", fields: [replacesId], references: [id])
+  replacedBy   Quote?       @relation("QuoteReplacement")
+  lines        QuoteLine[]
+  order        Order?
+
+  @@unique([conversationId, number])
+  @@index([conversationId, status])
+  @@map("quotes")
+}
+
+model QuoteLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  quoteId         String   @map("quote_id") @db.Uuid
+  productId       String   @map("product_id") @db.Uuid
+  quantity        Int
+  /// Price copied from the catalogue when the quote was made: a later price change does not alter it
+  unitPriceCents  Int      @map("unit_price_cents")
+  lineTotalCents  Int      @map("line_total_cents")
+  /// Area the customer asked for, when they asked in m² ("sept mètres carrés")
+  requestedAreaM2 Decimal? @map("requested_area_m2") @db.Decimal(8, 2)
+
+  quote   Quote   @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@index([quoteId])
+  @@map("quote_lines")
+}
+
+enum OrderStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+/// Created when the customer validates a quote. Its reservations take the stock.
+model Order {
+  id             String      @id @default(uuid()) @db.Uuid
+  /// Human-readable order number (CMD-0001)
+  number         Int         @unique @default(autoincrement())
+  conversationId String      @map("conversation_id") @db.Uuid
+  /// One order per quote: validating the same quote twice cannot create two orders
+  quoteId        String      @unique @map("quote_id") @db.Uuid
+  status         OrderStatus @default(CONFIRMED)
+  totalCents     Int         @map("total_cents")
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  quote        Quote         @relation(fields: [quoteId], references: [id])
+  reservations Reservation[]
+
+  @@index([conversationId])
+  @@map("orders")
+}
+
+/// Stock set aside for an order, one row per product.
+model Reservation {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  quantity  Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([orderId, productId])
+  @@map("reservations")
+}
