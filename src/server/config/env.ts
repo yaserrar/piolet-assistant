@@ -25,6 +25,12 @@ const envSchema = z.object({
   WHATSAPP_APP_SECRET: optional,
   WHATSAPP_GRAPH_VERSION: withDefault('v23.0'),
 
+  // Back-office login (/login, session checked in src/proxy.ts) and the time zone its dates are shown in
+  BACKOFFICE_USER: optional,
+  BACKOFFICE_PASSWORD: optional,
+  BACKOFFICE_SESSION_SECRET: optional,
+  BACKOFFICE_TIMEZONE: withDefault('Europe/Paris'),
+
   // Gemini (AI Studio API key)
   GEMINI_API_KEY: optional,
   GEMINI_MODEL: withDefault('gemini-2.5-flash'),
@@ -38,7 +44,10 @@ export type SecretKey =
   | 'WHATSAPP_ACCESS_TOKEN'
   | 'WHATSAPP_VERIFY_TOKEN'
   | 'WHATSAPP_APP_SECRET'
-  | 'GEMINI_API_KEY';
+  | 'GEMINI_API_KEY'
+  | 'BACKOFFICE_USER'
+  | 'BACKOFFICE_PASSWORD'
+  | 'BACKOFFICE_SESSION_SECRET';
 
 /** Returns the value of a secret variable, or throws naming the missing variable. */
 export function requireEnv(key: SecretKey): string {

@@ -1,5 +1,5 @@
-/** Name and copy used by the layout, metadata, Open Graph image and sitemap. */
+/** Name and description used by the layout and the page metadata. */
 export const site = {
-  name: 'Piolet assistant',
-  description: 'A full-stack Next.js app: Route Handlers for the API, React for the UI, one codebase.',
+  name: 'PIOLET',
+  description: 'Back-office de l’assistant de commande WhatsApp : conversations, devis, commandes et stock.',
 };

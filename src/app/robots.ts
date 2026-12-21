@@ -1,9 +1,6 @@
 import type { MetadataRoute } from 'next';
-import { env } from '~/server/config/env';
 
+/** Internal tool: nothing here should be indexed. */
 export default function robots(): MetadataRoute.Robots {
-  return {
-    rules: { userAgent: '*', allow: '/', disallow: ['/api/'] },
-    sitemap: `${env.APP_URL}/sitemap.xml`,
-  };
+  return { rules: { userAgent: '*', disallow: '/' } };
 }

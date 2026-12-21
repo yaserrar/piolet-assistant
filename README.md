@@ -4,14 +4,43 @@ WhatsApp ordering assistant for PIOLET (building materials). A site manager send
 WhatsApp; the assistant understands it (Gemini), looks up the catalogue, computes quantities, checks stock,
 sends quotes and reserves the stock once the customer confirms.
 
-| Piece                                  | Where                                                   | Status                                                      |
-| -------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------- |
-| Database schema and seed               | `prisma/`                                               | done                                                        |
-| Business rules (quotes, stock, orders) | `src/server/domain/`                                    | done, tested                                                |
-| WhatsApp webhook and client            | `src/app/api/whatsapp/webhook/`, `src/server/whatsapp/` | done: receives, stores once, replies, reads voice notes     |
-| Gemini agent and tools                 | `src/server/agent/`                                     | done: transcription, tool loop, per-conversation processing |
-| Terraform (Google Cloud)               | `infra/main.tf`                                         | to do (proposed, not applied)                               |
-| CI/CD                                  | `.github/workflows/`                                    | generated, to adapt                                         |
+| Piece                                                                   | Where                                                               | Status                                                      |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Database schema and seed                                                | `prisma/`                                                           | done                                                        |
+| Business rules (quotes, stock, orders)                                  | `src/server/domain/`                                                | done, tested                                                |
+| WhatsApp webhook and client                                             | `src/app/api/whatsapp/webhook/`, `src/server/whatsapp/`             | done: receives, stores once, replies, reads voice notes     |
+| Gemini agent and tools                                                  | `src/server/agent/`                                                 | done: transcription, tool loop, per-conversation processing |
+| Back-office (login, overview, conversations, quotes, orders, catalogue) | `src/app/(backoffice)/`, `src/app/login/`, `src/server/backoffice/` | done                                                        |
+| Live model evaluation                                                   | `scripts/eval.mts`                                                  | done: gemini-2.5-flash 27/27                                |
+| Terraform (Google Cloud)                                                | `infra/main.tf`                                                     | to do (proposed, not applied)                               |
+| CI/CD                                                                   | `.github/workflows/`                                                | generated, to adapt                                         |
+
+## Back-office
+
+`http://localhost:3000` (the login page comes first). The sales desk follows what the assistant does:
+
+- **Vue d'ensemble**: orders and revenue this month (vs last month), quotes awaiting the customer, active
+  customers, the plasterboard yard drawn from live stock (sheets promised in open quotes in orange), recent activity
+- **Conversations**: one WhatsApp thread per customer, voice notes with their transcript, quotes shown as slips
+  (replaced ones struck through), orders
+- **Devis**, **Commandes**: every quote with its state, every order with the boards it reserved
+- **Catalogue et stock**: staff correct prices and stock; the assistant reads them on its next message
+
+Login: `BACKOFFICE_USER` / `BACKOFFICE_PASSWORD` in `.env`, session in an httpOnly cookie signed with
+`BACKOFFICE_SESSION_SECRET` (12 h), checked in `src/proxy.ts` on every page. The WhatsApp webhook and
+`/api/health` stay public (Meta authenticates with its signature). Pages are Server Components reading
+`src/server/backoffice/queries.ts` directly and saving through Server Actions: the back-office is
+server-rendered behind the login, so it has no public API.
+
+## Model choice (measured with `npm run eval -- --runs 3`)
+
+| Model                   | Score                         | Time for the 27 runs |
+| ----------------------- | ----------------------------- | -------------------- |
+| gemini-2.5-flash (used) | 27/27                         | 59 s                 |
+| gemini-3.8-flash        | 27/27                         | 295 s                |
+| gemini-2.5-pro          | not available to new API keys |                      |
+
+Same accuracy, five times faster: the customer gets a quote in 2 to 6 seconds.
 
 Configuration lives in `.env` only (template: `.env.example`): the WhatsApp number, its token and the Gemini
 key are changed there, without touching the code.
@@ -39,6 +68,7 @@ npm run dev              # http://localhost:3000
 - `npm run lint`: ESLint (`eslint-config-next`: core web vitals + TypeScript)
 - `npm run format` / `npm run format:check`: Prettier, with Tailwind class sorting
 - `npm run chat`: talk to the assistant in the terminal, without WhatsApp (same agent, tools and dev database). `npm run chat -- "message 1" "message 2"` plays a scripted conversation
+- `npm run eval`: live evaluation against Gemini on 9 tricky conversations, scored on the database state (test database, never the dev one). `GEMINI_MODEL=<model> npm run eval -- --runs 3` compares models
 - `npm run test`: Vitest. Database tests run on a separate `piolet_assistant_test` database (migrated automatically, emptied before each test; override with `TEST_DATABASE_URL`)
 - `npm run db:migrate -- --name <change>`: after a change to `prisma/schema.prisma`, create and apply a migration (read the SQL before committing it)
 - `npm run db:deploy`: apply pending migrations (production, CI)
