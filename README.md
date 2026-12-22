@@ -4,6 +4,11 @@ WhatsApp ordering assistant for PIOLET (building materials). A site manager send
 WhatsApp; the assistant understands it (Gemini), looks up the catalogue, computes quantities, checks stock,
 sends quotes and reserves the stock once the customer confirms.
 
+**Demo video:** https://drive.google.com/file/d/1mvmnOmD0F5I0sPjUia0dHFsxsdyaORZX/view (5 min 39, recorded on the
+deployed version: voice note → quote 1 → quote 2 → order, alongside the back-office)
+**Live:** https://piolet.asrar.software · WhatsApp number **+1 555-658-4110** (Meta test number: it answers only
+the numbers added as test recipients)
+
 | Piece                                                                   | Where                                                               | Status                                                      |
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Database schema and seed                                                | `prisma/`                                                           | done                                                        |
